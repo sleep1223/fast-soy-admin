@@ -1,124 +1,27 @@
-# Create Routes
+# Create routes
 
-Business pages go live in three steps: create file → CLI generates → backend declares menu. **Prefer the CLI** — manual file creation is rare.
+## Generate pages from a model
 
-## Recommended: one-shot CLI
+Use the generator for modules that need search, lists and edit forms. For a new inventory module, run `just cli-init inventory` at the full-stack root. Define the models in `app/business/inventory/models.py`, then run `just cli-crud inventory Inventory`.
 
-```bash
-just cli-init inventory               # backend module skeleton
-# edit app/business/inventory/models.py to define models
-just cli-crud inventory Inventory     # generate frontend + backend CRUD
-just mm                               # migrate
-just run                              # restart
-```
+Review the generated files.
 
-The CLI produces:
+| Location | Contents |
+| --- | --- |
+| `web/src/views/inventory/` | List page, search form and edit drawer for each model |
+| `web/src/service/api/inventory-manage.ts` | API functions exported through `web/src/service/api/index.ts` |
+| `web/src/typings/api/inventory-manage.d.ts` | Request and response types |
+| `web/src/locales/langs/_generated/inventory/` | Chinese and English translations and types. `locale.ts` merges the translations automatically. |
 
-- `web/src/views/inventory/<entity>/{index.vue, modules/*}` — list + drawer
-- `web/src/service/api/inventory-manage.ts` — API calls
-- `web/src/typings/api/inventory-manage.d.ts` — TS types
-- `web/src/locales/langs/_generated/inventory/{zh-cn,en-us}.ts` — i18n fragment (merge into the main file)
+After reviewing the output, follow the [module workflow](../../getting-started/workflow.md) for database migration and backend initialization. See [startup initialization](../../develop/init-data.md) for menu and permission declarations.
 
-See backend [Development guide](/en/getting-started/workflow).
+## Add a standalone page by hand
 
-## Manually create a new page
+Suppose you need a reporting page named `reports`.
 
-For non-CRUD pages (e.g. a custom dashboard):
+1. Create `web/src/views/reports/index.vue`. Use a single root element in its template for page transitions.
+2. Start the frontend and check that `web/src/router/elegant/imports.ts` includes the `reports` view.
+3. In dynamic mode, set the backend menu's route name to `reports`, path to `/reports` and component to `layout.base$view.reports`. Grant the role access to the menu and required APIs. For code-managed menus, also update the module's `init_data.py`.
+4. Sign in as the target role. Test sidebar navigation, opening `/reports` directly and refreshing the page. For missing pages, see [dynamic routes](./dynamic.md).
 
-### 1. Create the file
-
-```bash
-mkdir -p web/src/views/dashboard/sales
-touch web/src/views/dashboard/sales/index.vue
-```
-
-```vue
-<!-- web/src/views/dashboard/sales/index.vue -->
-<script setup lang="ts">
-defineOptions({ name: 'DashboardSales' });
-</script>
-
-<template>
-  <div>Sales Dashboard</div>
-</template>
-```
-
-On save, Elegant Router auto-detects and generates `dashboard_sales` → `/dashboard/sales`.
-
-### 2. Declare the menu in the backend
-
-In a business module's `init_data.py`'s `_init_menu_data`:
-
-```python
-{
-    "menu_name": "Sales Dashboard",
-    "route_name": "dashboard_sales",                # match the frontend route name
-    "route_path": "/dashboard/sales",
-    "component": "view.dashboard_sales",            # view + file path (_ replaces /)
-    "icon": "mdi:chart-bar",
-    "order": 1,
-}
-```
-
-Add the `route_name` to the relevant role's `menus` list, restart the backend, and the user will see it after login.
-
-### 3. Hidden routes (detail pages etc.)
-
-Routes that exist but don't show in the menu (typically click-through detail pages):
-
-```python
-{
-    "menu_name": "User detail",
-    "route_name": "manage_user-detail",
-    "route_path": "/manage/user-detail/:id",
-    "component": "view.manage_user-detail",
-    "hide_in_menu": True,
-    "active_menu": "manage_user",       # highlight parent menu
-}
-```
-
-Or via frontend route meta:
-
-```typescript
-meta: {
-  title: 'User detail',
-  hideInMenu: true,
-  activeMenu: 'manage_user'
-}
-```
-
-## Meta field cheat sheet
-
-| Field | Use |
-|---|---|
-| `title` | route / menu title (overridden by `i18nKey`) |
-| `i18nKey` | i18n key (preferred) |
-| `icon` / `localIcon` | Iconify icon / local SVG |
-| `order` | sibling sort |
-| `hideInMenu` | hide from menu |
-| `activeMenu` | "highlight parent" for hidden routes |
-| `keepAlive` | cache via `<keep-alive>` |
-| `multiTab` | allow multiple tabs of same route |
-| `constant` | public route (no auth) |
-| `roles` | only used when `VITE_AUTH_ROUTE_MODE=static` |
-| `query` | fixed query params injected on navigation |
-
-Full type in [src/typings/router.d.ts](../../../web/src/typings/router.d.ts) and the backend `Menu` model ([backend/models.md](/en/develop/models)).
-
-## Common issues
-
-### File created but no route generated
-
-- Check the file name is valid (`kebab-case` or single words separated by `_`)
-- Restart the Vite dev server
-- `src/router/elegant/imports.ts` is auto-maintained; if it breaks, delete and restart
-
-### Route accessible but missing from sidebar
-
-The backend hasn't declared the `Menu`, or the current role's `menus` list doesn't contain this `route_name`.
-
-## See also
-
-- [Route structure](/en/frontend/router/structure)
-- [Dynamic routes](/en/frontend/router/dynamic)
-- Backend: [RBAC](/en/develop/rbac) / [Init data](/en/develop/init-data)
+For a page inside an existing directory, follow the child-page rules in [route components](./component.md).

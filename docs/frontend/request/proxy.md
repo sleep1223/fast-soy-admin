@@ -1,107 +1,34 @@
-# 代理
+# 开发代理与生产转发
 
-前端开发服务器与生产 Nginx 都把 `/api/*` 反代到 FastAPI 后端，**前端代码里始终用 `/api/v1/...` 相对路径**，避免各环境硬编码后端 host。
+同一个登录请求在开发和生产环境中有不同的浏览器地址。接口函数始终传入 `/auth/login`，由客户端补上基地址。
 
-## 开发环境（Vite proxy）
+| 环境 | 浏览器请求路径 | 最终目标 |
+| --- | --- | --- |
+| `pnpm dev` | `/proxy-default/auth/login` | 默认转发到 `http://127.0.0.1:9999/api/v1/auth/login` |
+| `pnpm build` 后部署 | `/api/v1/auth/login` | 由站点的反向代理转发到 FastAPI |
 
-```typescript
-// web/vite.config.ts
-server: {
-  host: '0.0.0.0',
-  port: 9527,
-  proxy: {
-    '/api': {
-      target: 'http://127.0.0.1:9999',
-      changeOrigin: true,
-    }
-  }
-}
-```
+## 切换开发后端
 
-即：浏览器请求 `http://localhost:9527/api/v1/auth/login` → Vite 代理到 `http://127.0.0.1:9999/api/v1/auth/login`。
-
-后端 host 由 `web/.env.development` 控制（代理到非本机后端时使用）：
+`pnpm dev` 使用 Vite 的 `test` 模式，默认启用 `VITE_HTTP_PROXY=Y`。在 `web/.env.test.local` 写入自己的后端地址，独立前端则使用根目录的 `.env.test.local`。
 
 ```dotenv
-# web/.env.development.local（不入仓库）
-VITE_DEV_PROXY_TARGET=http://192.168.1.10:9999
+VITE_SERVICE_BASE_URL=http://127.0.0.1:8000/api/v1
 ```
 
-## 生产环境（Nginx）
+保留末尾的 `/api/v1`，重启开发服务器。`web/vite.config.ts` 还会去掉该后缀，为 `/static` 和 `/__radar` 设置代理目标。若关闭开发代理，浏览器直接访问配置的后端地址，跨域时需检查后端允许的来源。
 
-```nginx
-server {
-    listen 80;
-    root /path/to/web/dist;
+## 部署到同一站点
 
-    # 静态资源
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
+`pnpm build` 读取 `.env.prod`，默认基地址为 `/api/v1`。按全栈仓库的 `deploy/web.conf` 配置站点。
 
-    # API 反代
-    location /api/ {
-        proxy_pass http://app:9999;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
+- `/api/` 转发给后端，保留请求路径。
+- `/static/` 提供后端静态文件。按需为 [Radar](../../ops/radar.md) 转发 `/__radar/`。
+- 前端静态资源来自 `dist/`。使用默认的 history 路由时，前端页面路径要回退到 `index.html`。
 
-    # WebSocket（如果有）
-    location /ws/ {
-        proxy_pass http://app:9999;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-    }
-}
-```
+## 根据现象排查
 
-::: warning 后端必须开启 PROXY_HEADERS_ENABLED
-反代之后必须在后端 `.env` 里：
-
-```dotenv
-PROXY_HEADERS_ENABLED=true
-TRUSTED_HOSTS=["10.0.0.0/8"]   # 信任的上游
-```
-
-否则 [fastapi-guard](https://fastapi-guard.com/) 看到的请求都来自 nginx 容器 IP，会触发误封。详见 [部署](../../ops/deployment.md)。
-:::
-
-## 多后端 / 多服务
-
-业务里同时连多个后端时，在 `.env` 配多组 base URL：
-
-```dotenv
-VITE_SERVICE_BASE_URL=/api/v1
-VITE_OTHER_SERVICE_BASE_URL={"report":"/report","ws":"/ws"}
-```
-
-Vite 代理对应也加：
-
-```typescript
-proxy: {
-  '/api':    { target: 'http://app:9999', changeOrigin: true },
-  '/report': { target: 'http://report:8080', changeOrigin: true },
-  '/ws':     { target: 'ws://ws-server:9001', ws: true, changeOrigin: true },
-}
-```
-
-请求工厂里用对应 base URL 单独构造一份 `request` 即可。
-
-## 跨域错误排查
-
-| 现象 | 原因 |
-|---|---|
-| 浏览器 console "blocked by CORS" | 直接请求了非 `/api` 前缀（绕过了代理） |
-| `Network Error` | 后端没启动 / Vite 代理目标不可达 |
-| `502 Bad Gateway` | nginx 上游 `app:9999` 不通 |
-| 接口能通但前端拿到 `Network Error` 后立刻退出登录 | 后端禁用了 OPTIONS 预检；检查 CORS 配置 |
-
-后端 CORS 在 `app/core/init_app.py` 配的 `CORSMiddleware`，默认 `["*"]`。生产应当收敛到具体域名（`CORS_ORIGINS=["https://admin.example.com"]`）。
-
-## 相关
-
-- [简介](./intro.md)
-- 后端：[部署](../../ops/deployment.md) / [配置](../../ops/config.md)
+| 现象 | 优先检查 |
+| --- | --- |
+| 开发时连接失败 | 访问后端的 `/health`，确认服务和端口，再核对 `.env.test.local`。 |
+| 接口返回了 HTML | 检查站点是否把 API 请求错误地交给了前端页面回退规则。 |
+| 首页正常，刷新二级页面后出现 404 | 检查 history 路由回退和 `VITE_BASE_URL`。部署到子目录时，基路径末尾应保留 `/`。 |

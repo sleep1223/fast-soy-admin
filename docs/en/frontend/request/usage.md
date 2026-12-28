@@ -1,141 +1,52 @@
-# Usage
+# Write an API function
 
-API functions live in [src/service/api/](../../../web/src/service/api/), one file per backend module, named `fetchXxx`.
+Both branches include the roles page. Open `web/src/views/manage/role/index.vue` and follow `fetchGetRoleList` to see how filters become a request and how the result reaches the table.
 
-## End-to-end
+## 1. Check the types
 
-### 1. Backend endpoint
+Find `Api.SystemManage` in `web/src/typings/api/system-manage.d.ts`.
 
-```python
-# app/business/inventory/api/manage.py
-@router.post("/products/search", summary="search products")
-async def _(obj_in: ProductSearch): ...
-```
+- `RoleSearchParams` contains `current`, `size` and the role filters. Use `null` for empty filters.
+- `RoleList` uses `Api.Common.PaginatingQueryRecord<Role>` with `records`, `current`, `size` and `total`.
+- `Role.id` is a string. Pass it unchanged when updating or deleting a role. See [public IDs](../../develop/sqids.md).
 
-### 2. TS types
+## 2. Define the request
 
-```typescript
-// web/src/typings/api/inventory-manage.d.ts
-declare namespace Api {
-  namespace Inventory {
-    interface ProductSearch extends Common.PaginatingCommonParams {
-      name?: string;
-      status?: 'pending' | 'onboarding' | 'active' | 'resigned';
-    }
+In `web/src/service/api/system-manage.ts`, the generic type describes the successful response's `data` field. The client already supplies `/api/v1`.
 
-    interface Product {
-      id: string;          // sqid
-      productNo: string;
-      status: string;
-      tenantId: string;
-      tenantName: string;
-      tagIds: string[];
-      tagNames: string[];
-      createdAt: string;
-    }
+```ts
+import { request } from '../request';
 
-    type ProductListResp = Common.PaginatingQueryRecord<Product>;
-  }
+export function fetchGetRoleList(data?: Api.SystemManage.RoleSearchParams) {
+  return request<Api.SystemManage.RoleList>({
+    url: '/system-manage/roles/search',
+    method: 'post',
+    data: data ?? {}
+  });
 }
 ```
 
-### 3. API function
+When adding a module, export its functions from `web/src/service/api/index.ts` so pages can import them from `@/service/api`.
 
-```typescript
-// web/src/service/api/inventory-manage.ts
-export function fetchProductList(params: Api.Inventory.ProductSearch) {
-  return request.Post<Api.Inventory.ProductListResp>('/business/inventory/products/search', params);
-}
+## 3. Call it from a page
 
-export function fetchCreateProduct(body: Api.Inventory.ProductCreate) {
-  return request.Post<Api.Common.CreatedId>('/business/inventory/products', body);
-}
+```ts
+import { fetchGetRoleList } from '@/service/api';
 
-export function fetchUpdateProduct(id: string, body: Api.Inventory.ProductUpdate) {
-  return request.Patch<Api.Common.UpdatedId>(`/business/inventory/products/${id}`, body);
-}
+async function loadRoles(roleName: string) {
+  const { data, error } = await fetchGetRoleList({
+    current: 1,
+    size: 10,
+    roleName,
+    roleCode: null,
+    statusType: null
+  });
 
-export function fetchDeleteProduct(id: string) {
-  return request.Delete<Api.Common.DeletedId>(`/business/inventory/products/${id}`);
-}
-
-export function fetchBatchDeleteProducts(ids: string[]) {
-  return request.Delete<Api.Common.BatchDeletedIds>('/business/inventory/products', { ids });
+  if (error) return null;
+  return { rows: data.records, total: data.total };
 }
 ```
 
-### 4. Use it
+Check the method and JSON body in the browser's network panel. The backend endpoint is `POST /api/v1/system-manage/roles/search`. If the URL contains `/api/v1` twice, check the function and the [proxy base URL](./proxy.md).
 
-Direct `await`:
-
-```typescript
-const { data, error } = await fetchProductList({ current: 1, size: 10 });
-if (error) {
-  // network error (business failures already handled by onBackendFail)
-  return;
-}
-console.log(data.records);
-```
-
-Or with [`useTable`](/en/frontend/hooks/use-table):
-
-```typescript
-const { data, loading, columns, pagination, getData } = useNaivePaginatedTable({
-  apiFn: fetchProductList,
-  apiParams: { current: 1, size: 10, name: '', status: '' },
-  columns: () => [...],
-});
-```
-
-## Naming convention
-
-| Operation | Function | HTTP |
-|---|---|---|
-| List / search | `fetchXxxList(params)` | POST `/xxx/search` |
-| Single | `fetchXxx(id)` | GET `/xxx/{id}` |
-| Create | `fetchCreateXxx(body)` | POST `/xxx` |
-| Update | `fetchUpdateXxx(id, body)` | PATCH `/xxx/{id}` |
-| Delete | `fetchDeleteXxx(id)` | DELETE `/xxx/{id}` |
-| Batch delete | `fetchBatchDeleteXxx(ids)` | DELETE `/xxx` |
-| Derived query | `fetchGetXxxTree()` / `fetchGetXxxOptions()` | GET `/xxx/tree` |
-| Instance action | `fetchXxxAction(id, body)` | POST `/xxx/{id}/action-name` |
-
-CLI-generated code already follows this; manual code should too.
-
-## Resource IDs are sqid strings
-
-Backend resource IDs are [sqid](/en/develop/sqids) strings (e.g. `Yc7vN3kE`). Frontend **does not decode** — pass through:
-
-```typescript
-const id: string = '...sqid...';
-fetchUpdateProduct(id, { name: 'X' });
-```
-
-`Api.Common.CreatedId` / `UpdatedId` / `DeletedId` are all `string`.
-
-## Backend response
-
-The backend returns `{ code, msg, data }`. `transformBackendResponse` strips the outer wrapper, so business code receives `data`.
-
-```typescript
-// On the wire
-{ "code": "0000", "msg": "OK", "data": { "records": [...], "total": 100 } }
-
-// In business code (typeof data)
-{ records: [...], total: 100, current: 1, size: 10 }
-```
-
-## Cancel a request
-
-```typescript
-import { abortRequestByMethodName } from '@/service/request';
-// e.g. in onBeforeUnmount
-abortRequestByMethodName('fetchProductList');
-```
-
-## See also
-
-- [Intro](/en/frontend/request/intro)
-- [Proxy](/en/frontend/request/proxy)
-- [Connect backend](/en/frontend/request/backend)
-- [Hooks / useTable](/en/frontend/hooks/use-table)
+See [paginated tables](../hooks/use-table.md) for paging, filtering and refreshing. To generate a backend API and UI together, see the [module workflow](../../getting-started/workflow.md).

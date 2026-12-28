@@ -28,7 +28,7 @@
 开箱即用的全栈后台管理模板，可作为中后台脚手架，也可作为全栈开发参考。
 
 - **后端** — FastAPI · Pydantic v2 · Tortoise ORM · Redis
-- **前端** — Vue3 · Vite8 · TypeScript · Naive UI · UnoCSS · Pinia · Alova · Elegant Router
+- **前端** — [Vue 3 应用](./web/README.md) · TypeScript · Vite · Naive UI · Pinia · Axios · Elegant Router
 - **基础设施** — Docker Compose（Nginx + FastAPI + Redis）、多 worker 启动锁、fastapi-guard 限流、内置 Radar 监控面板（默认关闭，按需开启）
 - **代码生成器** — `cli-init` 起骨架，编辑 `models.py`，`cli-crud` 一键产出前后端 CRUD
 
@@ -61,9 +61,12 @@
 
 ## 分支说明
 
-| 分支      | 用途                                                |
-| --------- | --------------------------------------------------- |
-| `main`    | 纯净骨架，无业务示例（默认分支）                    |
+| 分支 | 用途 |
+| --- | --- |
+| [main](https://github.com/sleep1223/fast-soy-admin/tree/main) | 在通用管理功能上开发自己的业务模块。 |
+| [example](https://github.com/sleep1223/fast-soy-admin/tree/example) | 查看业务示例，跟着页面、接口和权限配置走一遍完整流程。 |
+
+两个分支都包含前端目录 `web/`。需要示例时，在下方任一 `git clone` 命令中加上 `-b example`。
 
 ## 快速开始
 
@@ -72,7 +75,7 @@
 | 工具             | 版本     |
 | ---------------- | -------- |
 | Python           | >= 3.12  |
-| Node.js          | >= 20.19 |
+| Node.js          | 推荐 24  |
 | uv · pnpm · just | 最新     |
 
 ### Docker 部署（推荐）
@@ -95,7 +98,7 @@ git clone https://github.com/sleep1223/fast-soy-admin.git
 cd fast-soy-admin
 just install          # 后端 uv sync + 前端 pnpm install
 cp .env.example .env  # 复制环境变量模板，按需修改 SECRET_KEY / DB_URL / REDIS_URL 等
-just db-init          # 首次建表 + 基础数据
+just db-init          # 仅首次初始化空数据库
 just run              # 并行启动后端(:9999) + 前端(:9527)，Ctrl+C 一起停
 ```
 
@@ -158,13 +161,7 @@ app/
 ├── business/       # 业务模块（autodiscover 自动加载）
 ├── cli/            # 代码生成器
 └── utils/          # 业务模块对外统一 import 入口
-web/src/
-├── views/          # 页面（Elegant Router 源）
-├── service/api/    # Alova HTTP 封装
-├── typings/api/    # TS 类型
-├── store/modules/  # Pinia
-├── router/         # Elegant Router + 守卫
-└── locales/        # vue-i18n
+web/                # Vue 应用和前端工作区
 ```
 
 分层：`api/` → `services/` → `controllers/` → `models + schemas`。业务模块**禁止**反向 import `app.system.*`（少数显式暴露的 service 除外），**禁止**互相 import；跨模块走事件总线。详见 [架构](https://sleep1223.github.io/fast-soy-admin-docs/getting-started/architecture)。
@@ -203,7 +200,7 @@ uv sync --extra oracle  # Oracle (asyncodbc)
 
 ## 前端代码同步
 
-`web/` 由独立仓库 [fast-soy-admin-frontend](https://github.com/sleep1223/fast-soy-admin-frontend) 维护，与本仓库**无共同祖先**。同步上游需手动 `git subtree`，参考历史 commit `chore(web): sync with fast-soy-admin-frontend@...`。
+[独立前端仓库](https://github.com/sleep1223/fast-soy-admin-frontend) 和 `web/` 各自维护 Git 历史。同步通用改动时，先对比同名分支的变更，只将需要的改动应用到 `web/`，保留本项目的接口配置和业务模块。运行 `just check` 和 `just build frontend` 后，在提交说明中记录前端来源提交号。
 
 ## 示例图片
 
@@ -213,15 +210,6 @@ uv sync --extra oracle  # Oracle (asyncodbc)
 ![性能监控-请求列表](https://sleep1223.github.io/fast-soy-admin-docs/screenshots/radar-requests.png)
 ![性能监控-SQL查询](https://sleep1223.github.io/fast-soy-admin-docs/screenshots/radar-sql.png)
 ![性能监控-异常列表](https://sleep1223.github.io/fast-soy-admin-docs/screenshots/radar-exceptions.png)
-
-## TODO
-
-- [x] Redis 优化
-- [x] Docker 一键部署
-- [x] CLI 代码生成器（后端 + 前端）
-- [x] 内置 Radar 监控（请求 / SQL / 异常 / 埋点）
-- [x] `main` 纯净分支
-- [ ] 端到端测试
 
 ## 贡献
 

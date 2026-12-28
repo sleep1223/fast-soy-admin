@@ -1,94 +1,26 @@
-# Frontend Overview
+# Frontend development
 
-Built on [SoybeanAdmin](https://github.com/soybeanjs/soybean-admin): Vue3 + Vite8 + TypeScript + Pinia + UnoCSS + Naive UI. `/web/` is a pnpm workspace; business code in `web/src/`, internal subpackages in `web/packages/`.
+FastSoyAdmin uses Vue 3, TypeScript and Vite. Naive UI supplies the components, Pinia manages sessions, routes and tabs, and UnoCSS handles styling. Both branches share these tools and API conventions.
 
-## Tech stack
+## Choose a setup
 
-| Tech | Version | Purpose |
-|---|---|---|
-| Vue | 3.5 | UI framework |
-| Vite | 7 | Build |
-| TypeScript | 5.9 | Types |
-| Naive UI | 2.44 | Components |
-| Pinia | 3 | State |
-| UnoCSS | 66+ | Atomic CSS |
-| Alova | — | HTTP client (business requests) |
-| vue-router | 4 | Dynamic routing (server-issued) |
-| vue-i18n | 11 | i18n |
-| Elegant Router | — | Auto-generates routes from `views/` |
-| unplugin-icons | — | On-demand icon registration |
+| What you need | Working directory | How to start |
+| --- | --- | --- |
+| Develop the API and UI together | [Full-stack repository](https://github.com/sleep1223/fast-soy-admin) root | Complete the [quick start](../getting-started/quick-start.md), then run `just run` |
+| Edit the bundled UI against a running backend | Full-stack root | `just run frontend` |
+| Develop the standalone UI against a running backend | [Frontend repository](https://github.com/sleep1223/fast-soy-admin-frontend) root | Run `pnpm install --frozen-lockfile` followed by `pnpm dev` |
 
-## Layout
+Start a new project on `main`. To run the complete examples, use `example` for both the frontend and the backend. Paths in this guide start at the full-stack root. Drop the leading `web/` in the standalone frontend.
 
-```
-web/
-├── src/
-│   ├── views/                 # Pages (Elegant Router scans this)
-│   ├── service/               # HTTP layer (factory + API functions)
-│   │   ├── api/               # fetchXxx, one file per backend module
-│   │   └── request/           # interceptors / codes / token refresh
-│   ├── typings/               # TS types
-│   │   ├── api/               # interfaces matching backend schemas
-│   │   ├── app.d.ts
-│   │   └── router.d.ts
-│   ├── store/                 # Pinia
-│   │   └── modules/{auth,route,tab,theme,...}/
-│   ├── router/                # vue-router wrapper
-│   │   ├── elegant/           # auto-generation + transform
-│   │   ├── guard/             # guard chain (auth / dynamic / permission)
-│   │   └── routes/builtin.ts  # public routes (login / error pages)
-│   ├── hooks/                 # composables (useTable / useAuth / ...)
-│   ├── components/            # global components
-│   ├── layouts/               # layout components
-│   ├── theme/                 # theme source (settings.ts / types / utils)
-│   ├── locales/               # i18n (zh-CN / en-US)
-│   └── assets/svg-icon/       # local SVG icons
-├── packages/                  # internal subpackages
-│   ├── alova/
-│   ├── axios/
-│   ├── hooks/
-│   ├── utils/
-│   ├── color/
-│   └── uno-preset/
-└── vite.config.ts
-```
+## Trace a request on the roles page
 
-## Dev commands
+1. Open `web/src/views/manage/role/index.vue`. The menu component `view.manage_role` resolves to this file. For a missing menu, start with [dynamic routes](./router/dynamic.md).
+2. The page passes filters to `fetchGetRoleList`. See `web/src/service/api/system-manage.ts` for the request and `web/src/typings/api/system-manage.d.ts` for its types. Follow the [API example](./request/usage.md).
+3. `useNaivePaginatedTable` connects the rows, total and page number to the table. When adding filters, check the [pagination parameters](./hooks/use-table.md) and both translations under `web/src/locales/langs/`.
 
-```bash
-cd web
-pnpm install    # install deps
-pnpm dev        # dev server (:9527)
-pnpm build      # production build
-pnpm lint       # ESLint + oxlint
-pnpm typecheck  # vue-tsc
-```
+## Common tasks
 
-Or use root `just run frontend` / `just build frontend` / `just lint frontend` / `just typecheck frontend` or `just run` to start backend + frontend together. See [Commands](/en/reference/commands).
-
-## Relationship with the backend
-
-The frontend **does not** define permissions or visible routes — both come from the backend per-role:
-
-| Data | Source |
-|---|---|
-| Current user's roles / button permissions | `GET /api/v1/auth/user-info` |
-| Public routes (login / error pages) | `GET /api/v1/route/constant-routes` |
-| Menu tree visible to the current user | `GET /api/v1/route/user-routes` |
-| Dictionary options | `GET /api/v1/system-manage/dictionaries/{type}/options` |
-
-See [Dynamic routes](/en/frontend/router/dynamic) and backend [RBAC](/en/develop/rbac).
-
-## Subtopic entrypoints
-
-| Topic | Start |
-|---|---|
-| Routing | [Intro](/en/frontend/router/intro) → [Structure](/en/frontend/router/structure) → [Dynamic](/en/frontend/router/dynamic) |
-| Request | [Intro](/en/frontend/request/intro) → [Usage](/en/frontend/request/usage) → [Connect backend](/en/frontend/request/backend) |
-| Theme | [Intro](/en/frontend/theme/intro) → [Config](/en/frontend/theme/config) → [UnoCSS](/en/frontend/theme/unocss) |
-| Icons | [Intro](/en/frontend/icon/intro) → [Usage](/en/frontend/icon/usage) |
-| Hooks | [useTable](/en/frontend/hooks/use-table) |
-
-## Style & conventions
-
-SFC structure, naming, etc. — see [Vue style](/en/standard/vue) and [Naming](/en/standard/naming).
+- **Add a page** · [Create a route](./router/create.md) · [Map components](./router/component.md) · [Check route guards](./router/guard.md)
+- **Connect the backend** · [Request client](./request/intro.md) · [Dev proxy](./request/proxy.md) · [Sessions and errors](./request/backend.md)
+- **Style the UI** · [Theme settings](./theme/config.md) · [UnoCSS](./theme/unocss.md) · [Icons](./icon/usage.md)
+- **Check changes** · Run `just check` from the full-stack root. Review the automatic formatting changes before committing. See the [command reference](../reference/commands.md).

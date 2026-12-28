@@ -1,119 +1,27 @@
-# Connect Backend
+# Sessions and error handling
 
-The request factory handles tokens, auto-refresh, and routes business codes to actions.
+The shared client in `web/src/service/request/index.ts` reads application codes from `web/.env`. When diagnosing a login problem, start with the `code` field in the response body.
 
-## Token handling
+## Session storage
 
-### Inject
+The `setLoginTokens` function in `web/src/store/modules/auth/shared.ts` stores credentials according to the user's choice at sign-in.
 
-The `onRequest` interceptor reads `localStorage.token` and adds it to the request:
+| Sign-in option | Storage | When the access token expires |
+| --- | --- | --- |
+| Remember me off | Only the access token goes into `sessionStorage` | The user signs in again because there is no refresh token |
+| Remember me on | Both tokens go into `localStorage` | The client attempts a refresh and retries the original request on success |
 
-```typescript
-config.headers.Authorization = `Bearer ${token}`;
-```
+When several requests return `2103` at once, `handleExpiredRequest` makes them wait for the same refresh request. The client obtains new tokens from `POST /api/v1/auth/refresh-token` and retries with an updated header. A missing refresh token or a failed refresh clears the session.
 
-When unauthenticated (no token) the request is **sent without Authorization** — the backend's `DependAuth` will return `2100`.
+## Default application codes
 
-### Storage
+| Code | Setting | Client behavior |
+| --- | --- | --- |
+| `0000` | `VITE_SERVICE_SUCCESS_CODE` | Return the response's `data` to the caller |
+| `2100, 2101, 2104, 2105` | `VITE_SERVICE_LOGOUT_CODES` | Clear the session |
+| `2102, 2106` | `VITE_SERVICE_MODAL_LOGOUT_CODES` | Show a dialog and clear the session when the user confirms or closes it |
+| `2103` | `VITE_SERVICE_EXPIRED_TOKEN_CODES` | Attempt renewal if the session has a refresh token |
 
-| Location | Content |
-|---|---|
-| `localStorage.token` | access token |
-| `localStorage.refreshToken` | refresh token |
-| `localStorage.userInfo` | current user basics + roles + buttons |
+Permission failures typically use `22xx` codes. If sign-in succeeds but an action fails, check the role's button and API grants. Hiding a button only changes the UI. The backend still needs to authorize every protected endpoint.
 
-`auth.store` clears all of them on logout / invalidation.
-
-### Auto-refresh
-
-When the backend returns `code === '2103'` (access token expired):
-
-1. `onBackendFail` intercepts
-2. POST `/api/v1/auth/refresh-token` using `localStorage.refreshToken`
-3. Update `localStorage` with the new tokens
-4. **Replay the original request** (with the new token)
-
-This is transparent — `await fetchXxx()` just returns the successful retry response.
-
-### Concurrent dedup
-
-If multiple concurrent requests get `2103`, the factory mutex ensures only one `refresh-token` call goes out; others await the same promise. Avoids over-refreshing or replacing the new token with an even older one.
-
-## Code mapping
-
-Driven by `web/.env`:
-
-| Code | Default | Behavior |
-|---|---|---|
-| `VITE_SERVICE_SUCCESS_CODE` | `0000` | success, return data |
-| `VITE_SERVICE_LOGOUT_CODES` | `2100,2101,2104,2105` | clear token + go to login |
-| `VITE_SERVICE_MODAL_LOGOUT_CODES` | `2102,2106` | modal → confirm → clear token + go to login |
-| `VITE_SERVICE_EXPIRED_TOKEN_CODES` | `2103` | auto-refresh + replay |
-| Other non-`0000` | — | default error toast (`window.$message`) |
-
-Full backend codes: [Response codes](/en/reference/codes).
-
-## token_version invalidation
-
-Backend has a "kill old tokens immediately" mechanism: on password change, impersonation exit, or forced logout, it `INCR`s `token_version:{uid}`; old tokens fail with `2106 SESSION_INVALIDATED` on next request.
-
-`2106` is now part of `VITE_SERVICE_MODAL_LOGOUT_CODES` by default, so the frontend confirms via modal then logs out. For silent logout (no modal), move it from `VITE_SERVICE_MODAL_LOGOUT_CODES` into `VITE_SERVICE_LOGOUT_CODES`:
-
-```dotenv
-VITE_SERVICE_LOGOUT_CODES=2100,2101,2104,2105,2106
-VITE_SERVICE_MODAL_LOGOUT_CODES=2102
-```
-
-## must_change_password
-
-`POST /api/v1/auth/login` returns `mustChangePassword: boolean`. The auth store checks it after login:
-
-```typescript
-if (resp.mustChangePassword) {
-  routerPush({ name: 'change-password', query: { force: 'true' } });
-} else {
-  toHome();
-}
-```
-
-Business code doesn't deal with this.
-
-## Impersonate
-
-`POST /api/v1/auth/impersonate/{userId}` (super-admin only) returns a token containing `impersonatorId`. `/user-info` includes `impersonating: true` so the frontend shows "operating as XXX" with an "exit impersonation" button (clears current token and re-logs the original SUPER token).
-
-## Custom error handling
-
-For endpoints that handle failures themselves (no default toast), use `createFlatRequest`:
-
-```typescript
-import { createFlatRequest } from '@/service/request';
-
-const requestFlat = createFlatRequest({ baseURL: '/api/v1' });
-
-const { data, error } = await requestFlat.Post('/foo', body);
-if (error) {
-  if (error.code === '2300') {
-    // duplicate; custom message
-    return;
-  }
-  throw error;
-}
-```
-
-## Adding a new API
-
-| Step | File |
-|---|---|
-| 1. Backend endpoint | `app/business/<x>/api/manage.py` |
-| 2. TS types | `web/src/typings/api/<x>-manage.d.ts` |
-| 3. fetchXxx function | `web/src/service/api/<x>-manage.ts` |
-| 4. Use in component / store / hook | — |
-
-Steps 1–3 can be auto-generated via `just cli-crud`. See [Development](/en/getting-started/workflow).
-
-## See also
-
-- [Intro](/en/frontend/request/intro)
-- [Usage](/en/frontend/request/usage)
-- Backend: [Auth](/en/develop/auth) / [Response codes](/en/reference/codes)
+See [authentication](../../develop/auth.md), [role permissions](../../develop/rbac.md) and [response codes](../../reference/codes.md).

@@ -1,92 +1,18 @@
-# Route Cache
+# Route caching
 
-Uses Vue's `<keep-alive>` to preserve page state — switching tabs and back **doesn't recreate the component**, so search filters, scroll position, and form input persist.
+`keepAlive` controls whether a component instance survives navigation. `multiTab` controls whether different query strings on the same path open separate tabs. Configure them independently.
 
-## Enable
+## Keep list filters
 
-In a backend menu declaration:
+1. In dynamic mode, check the menu's `keep_alive` value and `meta.keepAlive` in the route response. In static mode, inspect the local route's `meta.keepAlive`.
+2. The `getCacheRouteNames` function in `web/src/store/modules/route/shared.ts` collects cacheable route names. The layout in `web/src/layouts/modules/global-content/index.vue` passes this list to `KeepAlive`. The component name must match an entry.
+3. Set a list filter, switch tabs and return. To reload data on every activation, use `onActivated`. It also runs on first activation, so avoid duplicating the table's initial request.
 
-```python
-{"route_name": "manage_user", "keep_alive": True, ...}
-```
+## Identify tabs
 
-Or frontend route meta:
+The `getTabIdByRoute` function in `web/src/store/modules/tab/shared.ts` uses the resolved path as the tab ID by default. With `multiTab` enabled, the ID also includes query parameters sorted by key.
 
-```typescript
-meta: {
-  keepAlive: true
-}
-```
+- `/manage/user?from=home` and `/manage/user?from=search` share a path and use one tab by default.
+- `/manage/user-detail/a` and `/manage/user-detail/b` already have distinct paths.
 
-## Required: defineOptions(name)
-
-`<keep-alive>` matches by component `name`, so **every cacheable page must `defineOptions({ name: 'XXX' })`**:
-
-```vue
-<script setup lang="ts">
-defineOptions({ name: 'ManageUser' });   // ✅ required
-</script>
-```
-
-CLI-generated pages already have it; manual pages often forget.
-
-## onMounted no longer fires
-
-A cached component **doesn't** re-run `onMounted`. To refresh on each activation, use `onActivated`:
-
-```typescript
-import { onActivated, onMounted } from 'vue';
-
-onMounted(getData);          // first load
-onActivated(getData);        // every re-activation
-```
-
-For "load once, don't re-fetch on activation" — only `onMounted`.
-
-## When the cache is cleared
-
-| Action | Cleared? |
-|---|---|
-| Switch to other tab | ❌ kept |
-| Close current tab | ✅ cleared |
-| Close other tabs | ❌ kept |
-| Close right-side / all tabs | ✅ cleared |
-| Logout | ✅ all cleared |
-| Backend dynamic route refresh | ✅ all cleared (route table rebuilt) |
-
-Manually clear a single tab's cache:
-
-```typescript
-import { useTabStore } from '@/store/modules/tab';
-
-const tabStore = useTabStore();
-tabStore.removeTabByRouteName('manage_user');   // closes the tab and its cache
-```
-
-## keepAlive vs multiTab
-
-- `keepAlive: true` — same-route instance survives tab switches
-- `multiTab: true` — multiple tabs of the same route allowed (each independent)
-
-They can be combined: e.g. `manage_user/:id` — each id is a separate tab, and each tab keeps its own state.
-
-## Performance notes
-
-Not every page should be cached:
-
-- ✅ Lists / dashboards / config — users want state preserved
-- ❌ Detail pages with `:id` (different instances) — use `multiTab` instead
-- ❌ Heavy embedded charts that aren't needed every visit — caching keeps them in memory
-
-```typescript
-// Compromise: cache, but dispose heavy bits in onActivated
-onActivated(() => {
-  chartInstance.value?.dispose();
-  initChart();
-});
-```
-
-## See also
-
-- [Route component](/en/frontend/router/component)
-- [Router push](/en/frontend/router/push)
+Closing a tab requests a cache reset for that route. To retain filters across a browser reload, consider [query parameters](./push.md).

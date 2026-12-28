@@ -1,88 +1,36 @@
-# Dynamic Routes
+# Dynamic routes
 
-**Dynamic routing** by default: menus / route meta are delivered by the backend per role and mounted into vue-router after login. Safer and more flexible than the "frontend-defined + roles filter" static mode.
+The default is `VITE_AUTH_ROUTE_MODE=dynamic`. The backend chooses the menus available to the current user. The frontend resolves each menu to a local page component. A working page needs both a menu entry and a matching component.
 
-## Mode selection
+## Match a menu to a page
 
-```dotenv
-# web/.env
-VITE_AUTH_ROUTE_MODE=dynamic       # default; recommended
-# VITE_AUTH_ROUTE_MODE=static      # only for simple cases without back-office mgmt
-```
+Both branches include the roles page. Follow these identifiers when checking the integration.
 
-| Mode | Route source | Permission filter | Suitable |
-|---|---|---|---|
-| `dynamic` | backend `GET /api/v1/route/user-routes` | backend pre-filters | standard back-office |
-| `static` | frontend `views/` + `meta.roles` | frontend filters using `userInfo.roles` | simple / offline demo |
+| Location | Value |
+| --- | --- |
+| Page file | `web/src/views/manage/role/index.vue` |
+| Route `name` | `manage_role` |
+| Route `path` | `/manage/role` |
+| Menu `component` | `view.manage_role` |
+| Translation key `meta.i18nKey` | `route.manage_role` |
 
-::: warning Static mode isn't safe
-In `static` mode, "permission" is just UI hiding — direct URL access still renders. Backend APIs must reject. Use `dynamic` in production with the backend's `DependPermission`.
-:::
+Elegant Router generates the `manage_role` entry in `web/src/router/elegant/imports.ts`. When adding a page, check its directory and name, then review the [component mapping rules](./component.md).
 
-## Workflow
+## Where routes come from
 
-```
-1. POST /api/v1/auth/login
-2. Save token + refreshToken in localStorage
-3. GET /api/v1/auth/user-info
-   returns roles, buttons, mustChangePassword
-4. GET /api/v1/route/constant-routes
-   returns public routes (login / 403 / 404 / 500 / home)
-5. GET /api/v1/route/user-routes
-   returns the current user's menu tree + home
-6. Frontend transforms and mounts routes to vue-router
-7. Navigate to home or `redirect` query
-```
+| Request | Purpose |
+| --- | --- |
+| `GET /api/v1/route/constant-routes` | Initialize public routes. If the request fails, fall back to local constant routes. |
+| `GET /api/v1/auth/user-info` | Load the user, roles and button permissions. |
+| `GET /api/v1/route/user-routes` | Load the authorized route tree in `routes` and the default page in `home`. |
 
-Implementation in [src/router/guard/route.ts](../../../web/src/router/guard/route.ts) and backend [RBAC](/en/develop/rbac).
+In `app/system/api/route.py`, the backend collects menu IDs across the user's roles, selects enabled menus and includes their enabled parents. Super administrators receive all enabled non-constant menus. In `web/src/store/modules/route/index.ts`, the frontend combines public and authorized routes, excludes development-only pages, sorts the result, registers routes and builds the menu.
 
-## How the backend decides visible routes
+## Troubleshoot a missing menu
 
-- At startup the leader worker writes each role's `menu_ids` to Redis `role:{code}:menus`
-- On `GET /user-routes`:
-  - `R_SUPER` → all `constant=False` menus
-  - others → union of the user's roles' `menu_ids`, then back-fill parents
-- Convert to a tree and return; frontend mounts to router
+1. **The route is absent from the response.** Check the user's roles, menu grants and the status of parent menus. After making changes, sign in again as the affected user.
+2. **The response includes the route but the sidebar does not.** Check `meta.hideInMenu`. It hides the menu entry while keeping the route accessible.
+3. **The page only appears in development.** Check `meta.isDev` on the route and its parents. Production builds exclude development-only subtrees and groups that become empty after filtering.
+4. **The page fails to load when clicked.** Compare `component` with the generated view name. See [route guards](./guard.md) for 403 and 404 responses.
 
-## Where route meta comes from
-
-| meta | Source |
-|---|---|
-| `title` / `i18nKey` | `Menu.menu_name` / `Menu.i18n_key` |
-| `icon` / `localIcon` | `Menu.icon` + `Menu.icon_type` |
-| `order` | `Menu.order` |
-| `keepAlive` / `multiTab` / `hideInMenu` / `activeMenu` | same-named backend fields |
-| `constant` | `Menu.constant` (public route) |
-| `href` | `Menu.href` (external link) |
-| `component` | `Menu.component` (e.g. `view.manage_user`) |
-
-## Force-refresh dynamic routes
-
-After admin changes roles / menus, to take effect **immediately** for the user:
-
-```typescript
-import { useRouteStore } from '@/store/modules/route';
-
-const routeStore = useRouteStore();
-await routeStore.initAuthRoute();    // re-fetch and remount
-```
-
-Or have the user re-login.
-
-::: tip Backend cache impact
-Route data comes from Redis (loaded at startup). After backend CUD, you must call `load_role_permissions(redis, role_code=...)` to incrementally refresh — otherwise the frontend still fetches stale data. See backend [Cache](/en/ops/cache).
-:::
-
-## Super admin
-
-`R_SUPER` has every non-constant menu + every button + `data_scope=all`. Any `R_SUPER` user after login:
-
-- Route tree = `Menu.filter(constant=False)`
-- Buttons = `Button.all()`
-- API checks bypassed
-
-## See also
-
-- [Route structure](/en/frontend/router/structure)
-- [Route guard](/en/frontend/router/guard)
-- Backend: [Auth](/en/develop/auth) / [RBAC](/en/develop/rbac)
+With `VITE_AUTH_ROUTE_MODE=static`, the frontend reads routes from `web/src/router/routes/index.ts` and filters them by role. In both modes, the [backend](../../develop/rbac.md) enforces API permissions.

@@ -28,7 +28,7 @@
 A batteries-included full-stack admin template — usable as an internal-tools scaffold and as a reference for modern full-stack development.
 
 - **Backend** — FastAPI · Pydantic v2 · Tortoise ORM · Redis
-- **Frontend** — Vue3 · Vite8 · TypeScript · Naive UI · UnoCSS · Pinia · Alova · Elegant Router
+- **Frontend** — [Vue 3 app](./web/README.en_US.md) · TypeScript · Vite · Naive UI · Pinia · Axios · Elegant Router
 - **Infra** — Docker Compose (Nginx + FastAPI + Redis), multi-worker startup lock, fastapi-guard, built-in Radar dashboard
 - **Code generator** — `cli-init` to scaffold, write `models.py`, `cli-crud` to emit backend + frontend CRUD
 
@@ -57,9 +57,12 @@ A batteries-included full-stack admin template — usable as an internal-tools s
 
 ## Branches
 
-| Branch | Purpose |
+| Branch | Use it for |
 | --- | --- |
-| `main` | Clean skeleton with no business examples (default) |
+| [main](https://github.com/sleep1223/fast-soy-admin/tree/main) | Build your own modules on the core admin features. |
+| [example](https://github.com/sleep1223/fast-soy-admin/tree/example) | Explore working examples across the UI, API and permissions. |
+
+Both branches include the frontend in `web/`. To try the examples, add `-b example` to either clone command below.
 
 ## Getting Started
 
@@ -68,7 +71,7 @@ A batteries-included full-stack admin template — usable as an internal-tools s
 | Tool             | Version |
 | ---------------- | ------- |
 | Python           | >= 3.12 |
-| Node.js          | >= 20.19 |
+| Node.js          | 24 recommended |
 | uv · pnpm · just | latest  |
 
 ### Docker (recommended)
@@ -91,7 +94,7 @@ git clone https://github.com/sleep1223/fast-soy-admin.git
 cd fast-soy-admin
 just install          # uv sync + pnpm install
 cp .env.example .env  # copy env template; update SECRET_KEY / DB_URL / REDIS_URL as needed
-just db-init          # first-time: create tables + seed
+just db-init          # initialize a fresh database once
 just run              # backend (:9999) + frontend (:9527) in parallel, Ctrl+C stops both
 ```
 
@@ -138,13 +141,7 @@ app/
 ├── business/       # Business modules (autodiscovered)
 ├── cli/            # Code generator
 └── utils/          # Unified re-export surface for business modules
-web/src/
-├── views/          # Pages (Elegant Router source)
-├── service/api/    # Alova HTTP wrappers
-├── typings/api/    # TS types
-├── store/modules/  # Pinia
-├── router/         # Elegant Router + guards
-└── locales/        # vue-i18n
+web/                # Vue app and frontend workspace
 ```
 
 Layers: `api/` → `services/` → `controllers/` → `models + schemas`. Business modules **must not** reverse-import `app.system.*` (except a few explicitly exposed services) and **must not** import sibling modules — cross-module talk uses the event bus. See [architecture](https://sleep1223.github.io/fast-soy-admin-docs/en/getting-started/architecture).
@@ -183,7 +180,7 @@ See [response codes](https://sleep1223.github.io/fast-soy-admin-docs/en/referenc
 
 ## Frontend sync
 
-`web/` is maintained in a separate repo, [fast-soy-admin-frontend](https://github.com/sleep1223/fast-soy-admin-frontend), with **no common ancestor**. Upstream sync is a manual `git subtree` workflow — see commits prefixed `chore(web): sync with fast-soy-admin-frontend@...`.
+The [standalone frontend](https://github.com/sleep1223/fast-soy-admin-frontend) and `web/` have separate Git histories. For shared updates, review the changes on the matching branch, apply only the relevant files under `web/` and keep local API settings and custom modules. Run `just check` and `just build frontend`, then record the source commit in the commit message.
 
 ## Screenshots
 
@@ -193,15 +190,6 @@ See [response codes](https://sleep1223.github.io/fast-soy-admin-docs/en/referenc
 ![Radar - Requests](https://sleep1223.github.io/fast-soy-admin-docs/screenshots/radar-requests.png)
 ![Radar - SQL](https://sleep1223.github.io/fast-soy-admin-docs/screenshots/radar-sql.png)
 ![Radar - Exceptions](https://sleep1223.github.io/fast-soy-admin-docs/screenshots/radar-exceptions.png)
-
-## TODO
-
-- [x] Redis caching
-- [x] One-command Docker deploy
-- [x] CLI code generator (backend + frontend)
-- [x] Built-in Radar dashboard (requests / SQL / exceptions / audit)
-- [x] `main` clean branch
-- [ ] End-to-end tests
 
 ## Contributing
 

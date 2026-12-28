@@ -1,153 +1,58 @@
-# useTable
+# Paginated tables
 
-A data-driven table hook, **UI-agnostic** — only fetches data and manages pagination / loading. NaiveUI variants build on top of it. Business code typically uses `useNaivePaginatedTable`.
+Use `useNaiveTable` from `web/src/hooks/common/table.ts` when a single request returns all rows. Use `useNaivePaginatedTable` for server-side pagination.
 
-Source: `web/packages/hooks/src/use-table.ts` and `web/src/hooks/common/table/`.
+## Connect the roles page
 
-## Variants
-
-| Hook | Use |
-|---|---|
-| `useTable` | UI-agnostic base, data only |
-| `useNaiveTable` | Adds column defs + scroll width (no pagination) |
-| `useNaivePaginatedTable` | Full pagination + column visibility + loading state (**most common**) |
-| `useTableOperate` | Companion state for add / edit / delete drawers / dialogs |
-
-## Typical usage
+This simplified version of `web/src/views/manage/role/index.vue` uses the [role search API](../request/usage.md). The `remote` option delegates pagination to the server. `defaultTransform` maps `records` and the pagination fields to the table's format.
 
 ```vue
-<script setup lang="tsx">
-import { fetchProductList } from '@/service/api/inventory-manage';
-import { useNaivePaginatedTable, useTableOperate } from '@/hooks/common/table';
+<script setup lang="ts">
+import { ref } from 'vue';
+import { NDataTable } from 'naive-ui';
+import { fetchGetRoleList } from '@/service/api';
+import { defaultTransform, useNaivePaginatedTable } from '@/hooks/common/table';
+import { $t } from '@/locales';
 
-const { columns, columnChecks, data, loading, getData, getDataByPage, mobilePagination, searchParams, resetSearchParams }
-  = useNaivePaginatedTable({
-    apiFn: fetchProductList,
-    apiParams: {
-      current: 1,
-      size: 10,
-      name: '',
-      status: undefined,
-    },
-    columns: () => [
-      { key: 'productNo', title: 'No.', align: 'center' },
-      { key: 'name', title: 'Name', align: 'center' },
-      { key: 'status', title: 'Status', align: 'center', render: (row) => statusTag(row.status) },
-      { key: 'createdAt', title: 'Created', align: 'center' },
-      {
-        key: 'operate',
-        title: 'Actions',
-        align: 'center',
-        render: (row) => (
-          <div class="flex-center gap-8px">
-            <NButton type="primary" ghost size="small" onClick={() => handleEdit(row.id)}>Edit</NButton>
-            <NPopconfirm onPositiveClick={() => handleDelete(row.id)}>
-              {{ trigger: () => <NButton type="error" ghost size="small">Delete</NButton> }}
-            </NPopconfirm>
-          </div>
-        ),
-      },
-    ],
-  });
-
-const { handleAdd, handleEdit, checkedRowKeys, drawerVisible, operateType, editingData }
-  = useTableOperate(data, getData);
-</script>
-```
-
-## API
-
-### apiFn
-
-A fetch function returning `{ records, total, current, size }`. `fetchProductList` hits `POST /products/search`; the response is auto-mapped.
-
-### apiParams
-
-Initial query (paging + your search fields). **Reactive** — changing it triggers `getData`.
-
-### transformer (optional)
-
-When backend field names differ from `useTable`'s expectation:
-
-```typescript
-useNaivePaginatedTable({
-  apiFn,
-  apiParams,
-  columns,
-  transformer: (res) => ({
-    data: res.data.records,
-    pageNum: res.data.current,
-    pageSize: res.data.size,
-    total: res.data.total,
-  }),
+const filters = ref<Api.SystemManage.RoleSearchParams>({
+  current: 1,
+  size: 10,
+  roleName: null,
+  roleCode: null,
+  statusType: null
 });
+
+const { columns, data, loading, mobilePagination } = useNaivePaginatedTable({
+  api: () => fetchGetRoleList(filters.value),
+  transform: response => defaultTransform(response),
+  onPaginationParamsChange: ({ page, pageSize }) => {
+    filters.value.current = page;
+    filters.value.size = pageSize;
+  },
+  columns: () => [
+    { key: 'roleName', title: $t('page.manage.role.roleName') },
+    { key: 'roleCode', title: $t('page.manage.role.roleCode') }
+  ]
+});
+</script>
+
+<template>
+  <NDataTable remote :columns="columns" :data="data" :loading="loading" :pagination="mobilePagination" />
+</template>
 ```
 
-Default expects `{ records, total, current, size }` — FastSoyAdmin's `SuccessExtra` already returns this, **no transformer needed**.
+## Refresh the table
 
-### columns
+The hook fetches data on initialization by default. Take these methods from the same `useNaivePaginatedTable` result as needed.
 
-Function returning column config (not an array — keeps it reactive to i18n / theme).
+| Action | What to do |
+| --- | --- |
+| Apply new filters | Update `filters.value`, then call `getDataByPage(1)` to return to page one. |
+| Refresh after saving | Call `getData()` to reload the current page. |
+| Change the page or page size | Update the filters inside `onPaginationParamsChange`. The hook fetches automatically, so another `getData()` call would duplicate the request. |
 
-| Field | Use |
-|---|---|
-| `key` | data field name (use `operate` for action column) |
-| `title` | header |
-| `align` / `width` / `fixed` | passed through to NaiveUI DataTable |
-| `render` | JSX / VNode custom render |
-
-### `columnChecks`
-
-`useNaivePaginatedTable` exposes column visibility (paired with `<TableHeaderOperation v-model:columns="columnChecks">`).
-
-### Methods
-
-| Method | Use |
-|---|---|
-| `getData()` | re-fetch with current `apiParams` (preserve page) |
-| `getDataByPage(page?)` | jump to page (default 1) |
-| `mobilePagination` | mobile pagination object (already wired to `apiParams`) |
-| `searchParams` | v-model on the search form |
-| `resetSearchParams` | reset to initial values |
-
-## useTableOperate (CRUD kit)
-
-```typescript
-const {
-  drawerVisible,        // drawer visibility
-  operateType,          // 'add' | 'edit'
-  editingData,          // row being edited
-  checkedRowKeys,       // selected row keys (batch delete)
-  handleAdd,            // open drawer in add mode
-  handleEdit,           // open drawer in edit mode
-  handleBatchDelete,    // call batch-delete API + refresh
-  onBatchDeleted,       // post-batch-delete (clear selection)
-  onDeleted,            // post-single-delete
-} = useTableOperate(data, getData);
-```
+Use `useTableOperate(data, 'id', getData)` for the edit drawer and row selection. After a successful delete request, call `onDeleted()` or `onBatchDeleted()` to display a message and refresh. The batch handler also clears the selection.
 
 ## Pair with permission buttons
 
-```vue
-<TableHeaderOperation v-model:columns="columnChecks" :loading="loading" @refresh="getData">
-  <NButton v-if="hasAuth('B_INVENTORY_PRODUCT_CREATE')" @click="handleAdd">Add</NButton>
-  <NPopconfirm
-    v-if="hasAuth('B_INVENTORY_PRODUCT_DELETE')"
-    @positive-click="handleBatchDelete">
-    <template #trigger>
-      <NButton :disabled="!checkedRowKeys.length">Batch delete</NButton>
-    </template>
-  </NPopconfirm>
-</TableHeaderOperation>
-```
-
-Full sample: [Inventory product list](../../../web/src/views/inventory/product/index.vue).
-
-## CLI auto-generation
-
-`just cli-gen-web xxx` produces a list page wired with `useNaivePaginatedTable` + `useTableOperate`, including search form, drawer, action column, and batch delete. Manual code should follow the same template.
-
-## See also
-
-- [Development guide](/en/getting-started/workflow) — end-to-end CRUD module
-- Backend [API conventions / pagination](/en/develop/api#pagination)
+Import `useAuth` from `@/hooks/business/auth` and call `const { hasAuth } = useAuth()` in the component. If a module declares `B_INVENTORY_PRODUCT_CREATE`, use `v-if="hasAuth('B_INVENTORY_PRODUCT_CREATE')"` for the create button. Passing an array accepts any matching code. The write endpoint must also check authorization. See [roles and permissions](../../develop/rbac.md).

@@ -1,58 +1,18 @@
 # 路由组件
 
-后端 `Menu.component` 字段决定该路由用哪种"布局 + 视图组合"加载，前端 transform 时把字符串映射成实际组件。
+后端菜单的 `component` 决定前端加载哪个布局和页面。`layout.` 后面是布局名，`view.` 后面是视图名。独立的一级页面用 `$` 连接两者。
 
-## 组件类型
+| 场景 | `component` | 实际效果 |
+| --- | --- | --- |
+| 顶级目录 | `layout.base` | 系统管理目录提供主布局，子页面在其中显示。 |
+| 目录中的页面 | `view.manage_role` | 在父级布局中加载角色管理页。 |
+| 独立的一级页面 | `layout.base$view.home` | 使用主布局显示首页。 |
+| 无侧栏的独立页面 | `layout.blank$view.login` | 使用空白布局显示登录页。 |
 
-| `component` 值 | 含义 | 何时用 |
-|---|---|---|
-| `layout.base` | 主布局：含侧边栏 / 头部 / 标签页 / 内容区 / 底部 | 顶级目录（catalog） |
-| `layout.blank` | 空白布局：直接渲染 view | 登录 / 错误页 |
-| `view.about` | 仅 view 组件（`views/about/index.vue`） | 嵌在已有布局下的页面 |
-| `layout.base$view.about` | 布局 + view 一并指定（同时是路由根） | 单独存在的顶级业务路由 |
-| `layout.blank$view.login` | 空白布局 + view | 登录页 |
+## 排查组件加载失败
 
-## 命名映射规则
+1. 在 `web/src/router/elegant/imports.ts` 的 `layouts` 或 `views` 中查找前缀后的名字。视图名和路由名的关系见[路由结构](./structure.md)。
+2. 检查父级。一级独立页面需要同时指定布局和视图。子页面继承父级布局，通常只填 `view.…`。
+3. 控制台出现 `Error transforming route` 时，根据日志里的路由名核对后端返回的 `component`。`web/src/router/elegant/transform.ts` 在解析不到布局或视图时会跳过这条路由。
 
-`view.<route_name>`：把 `_` 反向当作 `/`。
-
-| route_name | 对应文件 |
-|---|---|
-| `view.about` | `views/about/index.vue` |
-| `view.manage_user` | `views/manage/user/index.vue` |
-| `view.manage_user-detail` | `views/manage_user-detail/index.vue` |
-| `view.function_multi-tab` | `views/function/multi-tab/index.vue` |
-| `view.inventory_product` | `views/inventory/product/index.vue` |
-
-`_` 做"目录分隔"，但出现在路径段内的多词（`user-detail` / `multi-tab`）保持 kebab。
-
-## 何时填 `component=null`
-
-- 顶级目录（`catalog` 类菜单）只是分组，不渲染具体 view，可以省略 `component`。`ensure_menu` 会按以下规则自动推断：
-  - 顶级 + 有 `children` → `layout.base`
-  - 内层 + 有 `children` → 不填（仅作目录）
-  - 叶子节点 → 必须填（否则后端会 warning）
-
-后端 `ensure_menu` 实现见 [app/system/services/init_helper.py](../../../app/system/services/init_helper.py)。
-
-## 自定义布局
-
-如果要新增一种全局布局（例如双侧栏），按以下步骤：
-
-1. 在 `web/src/layouts/` 下加一个组件，如 `dual-sidebar.vue`
-2. 在 `src/typings/router.d.ts` 的 `LayoutType` 补一个 `'dual-sidebar'`
-3. 后端 `Menu.component` 用 `layout.dual-sidebar$view.xxx`
-
-实际项目里几乎不需要——`base` 已覆盖大多数场景。
-
-## 与文件结构的关系
-
-路由文件结构（[路由结构](./structure.md)）决定**有哪些路由**。
-`component` 决定**用什么外壳渲染**。
-两者独立——同一个 view 可被不同布局复用（少见）。
-
-## 相关
-
-- [路由结构](./structure.md)
-- [创建路由](./create.md)
-- 后端：[数据模型 / Menu](../../develop/models.md#menu)
+要增加自定义布局，在 `web/src/layouts/` 创建组件，并在 `web/build/plugins/router.ts` 的 `layouts` 中注册。确认生成的映射包含新名称后，再让后端菜单引用它。

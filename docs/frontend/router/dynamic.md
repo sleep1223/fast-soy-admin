@@ -1,88 +1,36 @@
 # 动态路由
 
-默认**动态路由**：菜单 / 路由 meta 由后端按角色下发，前端登录后挂载到 vue-router。比"前端定义 + roles 过滤"的静态模式更安全、更灵活。
+默认配置 `VITE_AUTH_ROUTE_MODE=dynamic`。后端决定当前用户能访问哪些菜单，前端用本地页面组件渲染这些菜单。只有前端文件或只有后端菜单时，页面可能无法打开。
 
-## 模式选择
+## 从菜单找到页面
 
-```dotenv
-# web/.env
-VITE_AUTH_ROUTE_MODE=dynamic       # 默认；推荐
-# VITE_AUTH_ROUTE_MODE=static      # 仅适合不需要细粒度后台管理的场景
-```
+角色管理是两个分支都有的子页面。联调时，可以按下表核对同一个页面在各处的名字。
 
-| 模式 | 路由表来源 | 权限过滤 | 适用场景 |
-|---|---|---|---|
-| `dynamic` | 后端 `GET /api/v1/route/user-routes` | 后端按角色过滤后只下发可见路由 | 标准后台 |
-| `static` | 前端 `views/` + `meta.roles` | 前端拿 `userInfo.roles` 过滤 | 简单 / 离线 demo |
+| 位置 | 对应值 |
+| --- | --- |
+| 页面文件 | `web/src/views/manage/role/index.vue` |
+| 路由名 `name` | `manage_role` |
+| 页面路径 `path` | `/manage/role` |
+| 菜单组件 `component` | `view.manage_role` |
+| 翻译键 `meta.i18nKey` | `route.manage_role` |
 
-::: warning 静态模式不安全
-`static` 模式下"权限"只是 UI 隐藏，URL 直接访问仍能渲染——必须由后端 API 拒绝。生产环境用 `dynamic` 并配合后端 `DependPermission`。
-:::
+`web/src/router/elegant/imports.ts` 中的 `manage_role` 指向上面的页面文件。该映射由 Elegant Router 生成。新增页面时先检查目录和命名，再核对[组件映射规则](./component.md)。
 
-## 动态路由工作流
+## 路由从哪里来
 
-```
-1. 用户提交账号密码 -> POST /api/v1/auth/login
-2. 拿到 token + refreshToken，存 localStorage
-3. GET /api/v1/auth/user-info
-   返回 roles, buttons, mustChangePassword
-4. GET /api/v1/route/constant-routes
-   返回公共路由 (login / 403 / 404 / 500 / home)
-5. GET /api/v1/route/user-routes
-   返回当前用户能看到的菜单树 + 默认首页 home
-6. 前端 transform 后挂到 vue-router
-7. 跳转到 home 或 redirect query
-```
+| 请求 | 用途 |
+| --- | --- |
+| `GET /api/v1/route/constant-routes` | 初始化公共路由。请求失败时使用本地常量路由。 |
+| `GET /api/v1/auth/user-info` | 读取当前用户、角色和按钮权限。 |
+| `GET /api/v1/route/user-routes` | 读取授权路由树 `routes` 和默认首页 `home`。 |
 
-后端实现要点见 [src/router/guard/route.ts](../../../web/src/router/guard/route.ts) 与后端 [RBAC](../../develop/rbac.md)。
+后端 `app/system/api/route.py` 汇总当前用户各角色的菜单 ID，筛选启用的菜单并补齐父级。超级管理员获得已启用的非常量菜单。前端在 `web/src/store/modules/route/index.ts` 中合并公共路由和授权路由，过滤开发专用页面，再排序、注册路由并生成菜单。
 
-## 后端怎么决定可见路由
+## 菜单没有出现时
 
-- 启动时由 leader worker 把每个角色的 `menu_ids` 写到 Redis `role:{code}:menus`
-- `GET /user-routes` 时：
-  - `R_SUPER` → 所有 `constant=False` 菜单
-  - 其他角色 → 汇总该用户所有角色的 `menu_ids`，再补全父节点
-- 转成菜单树后返回，前端挂到路由
+1. **接口没有返回目标路由**。检查用户的角色、菜单授权和父级菜单是否启用。更改后重新登录，用目标账号验证。
+2. **接口返回了路由，但侧栏没有菜单**。检查 `meta.hideInMenu`。它隐藏菜单项，页面仍可通过路由访问。
+3. **只在开发时可见**。检查路由或父级的 `meta.isDev`。生产环境会过滤整个开发专用分支，以及过滤后没有子项的目录。
+4. **点击菜单后页面加载失败**。对比 `component` 和生成的视图名。排查 403 和 404 时参阅[路由守卫](./guard.md)。
 
-## 路由 meta 在哪定义
-
-| meta 字段 | 来源 |
-|---|---|
-| `title` / `i18nKey` | `Menu.menu_name` / `Menu.i18n_key` |
-| `icon` / `localIcon` | `Menu.icon` + `Menu.icon_type` |
-| `order` | `Menu.order` |
-| `keepAlive` / `multiTab` / `hideInMenu` / `activeMenu` | 同名后端字段 |
-| `constant` | `Menu.constant`（公共路由） |
-| `href` | `Menu.href`（外链） |
-| 组件 `component` | `Menu.component`（如 `view.manage_user`） |
-
-## 切换/刷新动态路由
-
-如果在管理后台改了角色 / 菜单，希望用户**当场生效**：
-
-```typescript
-import { useRouteStore } from '@/store/modules/route';
-
-const routeStore = useRouteStore();
-await routeStore.initAuthRoute();    // 重新拉取并挂载
-```
-
-或者推动用户重新登录。
-
-::: tip 后端缓存的影响
-路由数据来自 Redis 缓存（启动时灌入）。后端 CUD 后必须调 `load_role_permissions(redis, role_code=...)` 增量刷新，否则前端拉到的还是旧数据。详见后端 [缓存](../../ops/cache.md)。
-:::
-
-## 超级管理员行为
-
-`R_SUPER` 拥有所有非常量菜单 + 所有按钮，且 `data_scope=all`。任何 `R_SUPER` 用户登录后：
-
-- 路由树 = 全部 `Menu.filter(constant=False)`
-- 按钮列表 = `Button.all()`
-- 接口权限校验全部跳过
-
-## 相关
-
-- [路由结构](./structure.md)
-- [路由守卫](./guard.md)
-- 后端：[认证](../../develop/auth.md) / [RBAC](../../develop/rbac.md)
+使用 `VITE_AUTH_ROUTE_MODE=static` 时，路由来自 `web/src/router/routes/index.ts`，前端按角色过滤本地配置。无论哪种模式，接口权限都由[后端 RBAC](../../develop/rbac.md) 校验。

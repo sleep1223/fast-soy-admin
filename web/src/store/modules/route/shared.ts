@@ -1,5 +1,6 @@
 import type { RouteLocationNormalizedLoaded, RouteRecordRaw, _RouteRecordBase } from 'vue-router';
 import type { ElegantConstRoute, LastLevelRouteKey, RouteKey, RouteMap } from '@elegant-router/types';
+import { isDev } from '@/constants/env';
 import { useSvgIcon } from '@/hooks/common/icon';
 import { $t } from '@/locales';
 
@@ -40,6 +41,20 @@ function filterAuthRouteByRoles(route: ElegantConstRoute, roles: string[]): Eleg
   }
 
   return hasPermission || isEmptyRoles ? [filterRoute] : [];
+}
+
+/** Remove dev-only subtrees before registering routes and building menus. */
+export function filterRoutesByDev(routes: ElegantConstRoute[], development = isDev): ElegantConstRoute[] {
+  if (development) return routes;
+
+  return routes.flatMap(route => {
+    if (route.meta?.isDev) return [];
+    // Dynamic menus can represent a leaf with an empty children array.
+    if (!route.children?.length) return [route];
+
+    const children = filterRoutesByDev(route.children, development);
+    return children.length ? [{ ...route, children }] : [];
+  });
 }
 
 /**

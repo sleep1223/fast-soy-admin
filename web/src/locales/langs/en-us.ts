@@ -873,7 +873,7 @@ const local: App.I18n.BaseSchema = {
     required: 'Cannot be empty',
     userName: {
       required: 'Please enter user name',
-      invalid: 'User name format is incorrect'
+      invalid: 'Username must be 1 to 20 characters long'
     },
     phone: {
       required: 'Please enter phone number',

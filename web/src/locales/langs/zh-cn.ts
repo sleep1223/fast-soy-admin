@@ -869,7 +869,7 @@ const local: App.I18n.BaseSchema = {
     required: '不能为空',
     userName: {
       required: '请输入用户名',
-      invalid: '用户名格式不正确'
+      invalid: '用户名长度应为 1 至 20 个字符'
     },
     phone: {
       required: '请输入手机号',

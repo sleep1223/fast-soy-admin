@@ -31,7 +31,7 @@ const visible = defineModel<boolean>('visible', {
 });
 
 const { formRef, validate, restoreValidation } = useNaiveForm();
-const { defaultRequiredRule } = useFormRules();
+const { defaultRequiredRule, formRules } = useFormRules();
 
 const title = computed(() => {
   const titles: Record<NaiveUI.TableOperateType, string> = {
@@ -66,10 +66,10 @@ type RuleKey = Extract<
   'userName' | 'password' | 'nickName' | 'statusType' | 'byUserRoleCodeList'
 >;
 
-const rules = computed<Record<RuleKey, App.Global.FormRule>>(() => {
+const rules = computed<Record<RuleKey, App.Global.FormRule | App.Global.FormRule[]>>(() => {
   const isAdd = props.operateType === 'add';
   return {
-    userName: defaultRequiredRule,
+    userName: formRules.userName,
     password: isAdd ? defaultRequiredRule : {},
     nickName: isAdd ? defaultRequiredRule : {},
     statusType: defaultRequiredRule,

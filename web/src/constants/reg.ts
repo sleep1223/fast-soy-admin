@@ -1,4 +1,5 @@
-export const REG_USER_NAME = /^[\u4E00-\u9FA5a-zA-Z0-9_-]{4,16}$/;
+// Count Unicode code points to match the API's 20-character username limit.
+export const REG_USER_NAME = /^.{1,20}$/u;
 
 /** Phone reg */
 export const REG_PHONE =
